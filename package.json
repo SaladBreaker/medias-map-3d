@@ -1,0 +1,23 @@
+{
+  "name": "medias-map-3d",
+  "private": true,
+  "description": "Mediaș, iarna: joc 3D în browser. Pachetele de aici servesc doar verificărilor, jocul nu are pas de build.",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node tools/server.mjs",
+    "lint": "eslint public/js tools",
+    "check": "node tools/check.mjs",
+    "smoke": "node tools/smoke.mjs",
+    "test": "npm run lint && npm run check && npm run smoke"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "playwright-core": "1.66.1"
+  }
+}

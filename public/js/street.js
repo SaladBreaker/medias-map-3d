@@ -1,0 +1,67 @@
+import * as THREE from 'three';
+import {patch} from './shade.js';
+import {clamp,lerp,hash} from './util.js';
+import {TILE} from './world.js';
+/* Everything the street needs close up: raised pavements, kerbstones, ploughed snow, potholes, patches and manholes. Built tile by tile round the player. */
+export const LIFT=.12;
+export class Street{
+  constructor(W,S){this.W=W;const T=this.T=new Map(),at=k=>{let t=T.get(k);if(!t)T.set(k,t={pav:[],kerb:[],dec:[],cr:[],ras:null});return t},key=(x,z)=>Math.floor((x-W.x0)/TILE)*1000+Math.floor((z-W.z0)/TILE);this.key=key;
+    for(const p of S.pav){const R=p.map(r=>{const o=[];for(let i=0;i<r.length;i+=2)o.push([r[i]/100,r[i+1]/100]);return o});let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const q of R[0]){a=Math.min(a,q[0]);b=Math.max(b,q[0]);c=Math.min(c,q[1]);d=Math.max(d,q[1])}
+      /* a pavement goes to every tile it touches: each tile draws, and maps, its own part */
+      for(let i=Math.floor((a-W.x0)/TILE);i<=Math.floor((b-W.x0)/TILE);i++)for(let j=Math.floor((c-W.z0)/TILE);j<=Math.floor((d-W.z0)/TILE);j++)at(i*1000+j).pav.push(R)}
+    for(const k of S.kerb){let s=0;const ln={s:0};for(let i=0;i+3<k.length;i+=2){const a=[k[i]/100,k[i+1]/100],b=[k[i+2]/100,k[i+3]/100],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<.02)continue;const n=Math.ceil(L/4);for(let q=0;q<n;q++){const x0=lerp(a[0],b[0],q/n),z0=lerp(a[1],b[1],q/n),x1=lerp(a[0],b[0],(q+1)/n),z1=lerp(a[1],b[1],(q+1)/n);at(key((x0+x1)/2,(z0+z1)/2)).kerb.push([x0,z0,x1,z1,s,L/n,ln]);s+=L/n}ln.s=s}}
+    for(const h of S.hole)at(key(h[0],h[1])).dec.push([0,h[0],h[1],h[2]*1.25,h[2]*1.25,h[4],h[3],h[2]]);for(const p of S.patch)at(key(p[0],p[1])).dec.push([1,p[0],p[1],p[2]/2,p[3]/2,p[4],0,0]);for(const m of S.man)at(key(m[0],m[1])).dec.push([2,m[0],m[1],.4,.4,hash(m[0],m[1])*6,0,0]);
+    for(const p of W.D.points)if(p[0]==='crossing')at(key(p[1],p[2])).cr.push([p[1],p[2]]);
+    this.holes=new Map();for(const h of S.hole){const k=Math.floor(h[0]/8)*9973+Math.floor(h[1]/8);const a=this.holes.get(k);a?a.push(h):this.holes.set(k,[h])}
+    this.kMat=patch(new THREE.MeshLambertMaterial({vertexColors:true}),{kerb:1,snow:.55,vDecl:'attribute vec2 aK;varying vec2 vK;',vMain:'vK=aK;',fDecl:'varying vec2 vK;vec2 gN;',
+      fColor:`{if(vK.y>.5){vec2 q=vW.xz+vec2(1.3,-1.1)*vW.y;float t=vK.y-1.,e=vn(q*3.1)*.6+vn(q*11.)*.4;if(t<e*.80-.06)discard; /* the foot crumbles away instead of ending in a line */
+        vec3 c=texture(uTC,vec3(vW.xz*.25,4.)).rgb;float hi=smoothstep(.15,.85,t+(e-.5)*.7),dt=(1.-diffuseColor.r)*(1.-hi*.6);
+        /* clean on top, grey with grit lower down, glassy ice at the foot */
+        c=mix(vec3(.27,.265,.26)*(.55+.9*e),c,clamp(hi*.95+.22-dt*.55,0.,1.));float cr=smoothstep(.60,.75,vn(q*21.)*.6+vn(q*8.)*.4);c*=1.-.45*cr*(1.-hi)*(.4+dt);diffuseColor.rgb=c;
+        gN=(vec2(vn(q*9.),vn(q*9.+31.))-.5)*.42+(vec2(vn(q*27.),vn(q*27.+9.))-.5)*.30*(1.2-hi)*exp(-length(vViewPosition)*.06);gSnow=0.;}
+      else{float j=abs(fract(vK.x)-.5);diffuseColor.rgb*=texture(uTC,vec3(vK.x*.37,vW.y*.8+vW.x*.3,6.)).rgb*1.5*(.8+.35*fract(sin(floor(vK.x)*17.3)*43.7))*(1.-.7*smoothstep(.488,.497,j));gN=vec2(0.);}}`,fNormal:'normal=normalize((viewMatrix*vec4(normalize(wN+vec3(gN.x,0.,gN.y)),0.)).xyz);wN.y*=vK.y>.5?-1.:.38+.95*vn(vW.xz*1.3)*(.6+.4*vn(vW.xz*7.));'});
+    this.dMat=patch(new THREE.MeshStandardMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-6}),{decal:1,vDecl:'attribute vec4 aD;attribute vec4 aE;varying vec4 vD;varying vec4 vE;',vMain:'vD=aD;vE=aE;',fDecl:'varying vec4 vD;varying vec4 vE;vec2 gN;float gR;float prof(vec2 p,float R,float sd){float a=atan(p.y,p.x);float r=length(p)/R;r*=1.+.22*sin(a*2.+sd)+.13*sin(a*5.+sd*3.)+.28*(vn(p*7./max(R,.2)*.5+sd*9.)-.5);return r;}',
+      fColor:`{vec2 p=vD.xy;float t=vD.z,sd=vD.w;gN=vec2(0.);gR=.85;float al=1.;vec3 c;vec3 V=normalize(cameraPosition-vW);
+      if(t<.5){float R=vE.x,D=vE.y,r=prof(p,R,sd);float in0=1.-smoothstep(.93,1.,r);vec2 vt=vec2(V.x*vE.z+V.z*vE.w,-V.x*vE.w+V.z*vE.z)/max(V.y,.22);vec2 q=p-vt*D*in0;float r2=prof(q,R,sd),e=.012;
+        float bed=1.-smoothstep(.72,.95,r2);vec3 gr=texture(uTC,vec3(vW.xz*.9,0.)).rgb;float st=vn(vW.xz*38.)*.6+vn(vW.xz*17.)*.4;c=mix(gr*.72,mix(vec3(.10,.085,.07),vec3(.24,.21,.18),st),bed);
+        float g0=smoothstep(.55,1.,r2);vec2 dir=normalize(q+1e-4);vec2 wd=vec2(dir.x*vE.z-dir.y*vE.w,dir.x*vE.w+dir.y*vE.z);gN=-wd*(smoothstep(.70,.86,r2)*(1.-smoothstep(.9,1.02,r2)))*.95+(vec2(vn(vW.xz*31.),vn(vW.xz*31.+9.))-.5)*.9;
+        float ice=(1.-smoothstep(.42,.56,r2))*step(.35,fract(sd*3.7));c=mix(c,vec3(.075,.085,.095),ice*.85);gR=mix(.9,.07,ice);gN*=1.-ice*.95;
+        c*=mix(.72,1.,clamp(1.-in0*smoothstep(.6,.95,r2),0.,1.));float sn=smoothstep(.58,.72,vn(vW.xz*6.+sd)*.7+.5*smoothstep(.5,.8,r2)*vn(vW.xz*3.))*(1.-ice);c=mix(c,vec3(.55,.56,.58),sn*.7);
+        float rim=(1.-smoothstep(1.,1.22,r))*(1.-in0);c=mix(c,gr*.62,rim);al=max(in0,rim*.6);}
+      else if(t<1.5){vec2 q=vE.xy-abs(p)+(vec2(vn(vW.xz*5.),vn(vW.xz*5.+8.))-.5)*.08;float ed=min(q.x,q.y);al=smoothstep(0.,.03,ed);vec3 a=texture(uTC,vec3(vW.zx*.45,0.)).rgb;float w=vn(vW.xz*1.3);c=a*(sd>3.?.62:.8);float seam=1.-smoothstep(.02,.07,ed);c=mix(c,vec3(.02),seam*.8);gR=mix(.8,.35,max(seam,smoothstep(.55,.8,w)));gN=(texture(uTN,vec3(vW.zx*.45,0.)).xy*2.-1.);float sn=smoothstep(.62,.74,vn(vW.xz*2.2)*.6+vn(vW.xz*7.)*.4);c=mix(c,vec3(.6,.62,.65),sn*.8);}
+      else{float r=length(p);al=1.-smoothstep(.385,.4,r);vec2 g=abs(fract(p*13.)-.5);float b=step(.3,max(g.x,g.y));c=mix(vec3(.09,.085,.08),vec3(.17,.16,.15),b);if(r>.29){c=vec3(.13);}if(r>.3)c=texture(uTC,vec3(p*.6,6.)).rgb*.5;c*=1.-.8*smoothstep(.012,0.,abs(r-.295));gR=.86;float sn=smoothstep(.55,.7,vn(vW.xz*5.));c=mix(c,vec3(.6),sn*.55*(1.-b*.5));}
+      diffuseColor=vec4(c,al*(1.-smoothstep(60.,95.,length(vViewPosition))));}`,fNormal:'normal=normalize((viewMatrix*vec4(normalize(wN+vec3(gN.x,0.,gN.y)),0.)).xyz);roughnessFactor=gR;'})}
+  tile(i,j){return this.T.get(i*1000+j)?.pav||[]}
+  kerbs(i,j){return this.T.get(i*1000+j)?.kerb||[]}
+  /* 1 on a raised pavement, softened over half a metre */
+  lift(x,z){const W=this.W,t=this.T.get(this.key(x,z));if(!t||!t.pav.length)return 0;const N=256;const i=Math.floor((x-W.x0)/TILE),j=Math.floor((z-W.z0)/TILE);
+    if(!t.ras){const c=this.cv||=Object.assign(document.createElement('canvas'),{width:N,height:N}),g=this.cg||=c.getContext('2d',{willReadFrequently:true});g.setTransform(1,0,0,1,0,0);g.fillStyle='#000';g.fillRect(0,0,N,N);g.setTransform(2,0,0,2,-(W.x0+i*TILE)*2,-(W.z0+j*TILE)*2);g.fillStyle='#fff';for(const R of t.pav){g.beginPath();for(const r of R)r.forEach((p,k)=>k?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.fill('evenodd')}
+      const d=g.getImageData(0,0,N,N).data;t.ras=new Uint8Array(N*N);for(let k=0;k<N*N;k++)t.ras[k]=d[k*4]}
+    const u=clamp((x-W.x0-i*TILE)*2-.5,0,N-1.001),v=clamp((z-W.z0-j*TILE)*2-.5,0,N-1.001),a=u|0,b=v|0,f=u-a,g=v-b,R=t.ras;return LIFT*(lerp(lerp(R[b*N+a],R[b*N+a+1],f),lerp(R[(b+1)*N+a],R[(b+1)*N+a+1],f),g))/255}
+  /* pothole under a point: depth, or 0 */
+  hole(x,z){const a=this.holes.get(Math.floor(x/8)*9973+Math.floor(z/8));if(a)for(const h of a)if((h[0]-x)**2+(h[1]-z)**2<h[2]*h[2])return h[3];return 0}
+  /* the work is cut into slices (see World.stream) so that no single frame waits for a whole tile */
+  build(i,j,gm,group){const out=[];const t=this.T.get(i*1000+j);if(t)this.W.jobs.push(out.job={it:this.make(t,gm,group,out,i,j)});return out}
+  *make(t,gm,group,out,ti,tj){const W=this.W,C=W.c,K=TILE/C,over=(x,z)=>{const d=W.deck(x,z);return d!==null&&d-W.h(x,z)>.8};const nrm=(x,z)=>{const a=W.h(x-4,z)-W.h(x+4,z),b=W.h(x,z-4)-W.h(x,z+4),l=Math.hypot(a,8,b);return[a/l,8/l,b/l]};
+    if(t.pav.length){let pl=0;const p=[],n=[],ix=[];const clip=(P,f)=>{const o=[];for(let k=0;k<P.length;k++){const a=P[k],b=P[(k+1)%P.length],u=f(a),v=f(b);if(u>=0)o.push(a);if(u>=0!==v>=0){const s=u/(u-v);o.push([a[0]+(b[0]-a[0])*s,a[1]+(b[1]-a[1])*s])}}return o};
+      const emit=P=>{if(over(P[0][0],P[0][1]))return;const b=p.length/3;for(const q of P){p.push(q[0],W.h(q[0],q[1])+LIFT,q[1]);n.push(...nrm(q[0],q[1]))}const ar=(P[1][0]-P[0][0])*(P[2][1]-P[0][1])-(P[1][1]-P[0][1])*(P[2][0]-P[0][0]);for(let k=1;k<P.length-1;k++)ar>0?ix.push(b,b+k+1,b+k):ix.push(b,b+k,b+k+1)};
+      for(const R of t.pav){yield;const all=R.flat();let F=R.F;if(!F){const v=R.map(r=>r.map(q=>new THREE.Vector2(q[0],q[1])));try{F=THREE.ShapeUtils.triangulateShape(v[0],v.slice(1))}catch{F=[]}R.F=F}
+        for(const f of F){if(p.length-pl>900){pl=p.length;yield}const Q=f.map(k=>all[k]);const xs=Q.map(q=>q[0]),zs=Q.map(q=>q[1]);const a0=Math.max(ti*K,Math.floor((Math.min(...xs)-W.x0)/C)),a1=Math.min(ti*K+K-1,Math.floor((Math.max(...xs)-W.x0)/C)),b0=Math.max(tj*K,Math.floor((Math.min(...zs)-W.z0)/C)),b1=Math.min(tj*K+K-1,Math.floor((Math.max(...zs)-W.z0)/C));
+          for(let a=a0;a<=a1;a++){const X=W.x0+a*C;let A=clip(Q,q=>q[0]-X);A=clip(A,q=>X+C-q[0]);if(A.length<3)continue;for(let b=b0;b<=b1;b++){const Z=W.z0+b*C;let B=clip(A,q=>q[1]-Z);B=clip(B,q=>Z+C-q[1]);if(B.length<3)continue;for(const s of[1,-1]){const D=clip(B,q=>s*(C-(q[0]-X)-(q[1]-Z)));if(D.length>2)emit(D)}}}}}
+      yield;if(ix.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));g.setIndex(ix);const m=new THREE.Mesh(g,gm);m.receiveShadow=true;out.push(m);group.add(m)}}
+    if(t.kerb.length){const p=[],n=[],c=[],k=[],ix=[];const v=(x,y,z,nx,ny,nz,q,s,b)=>{p.push(x,y,z);n.push(nx,ny,nz);c.push(q,q,q);k.push(s,b);return p.length/3-1};const A=s=>{const u=.5*Math.sin(s*.31)+.3*Math.sin(s*.83+1.3)+.2*Math.sin(s*2.1+.4);return clamp((u+.12)*.5,0,.42)};
+      let kn=0;for(const[x0,z0,x1,z1,s,L,ln]of t.kerb){if(++kn%24===0)yield;if(over((x0+x1)/2,(z0+z1)/2)||W.strip((x0+x1)/2,(z0+z1)/2)<2.6)continue;const ux=(x1-x0)/L,uz=(z1-z0)/L,nx=-uz,nz=ux,w=.075;const y0=W.h(x0,z0),y1=W.h(x1,z1),q=.25+.09*hash(Math.floor(s/9),Math.floor(x0/40));
+        for(const[o,sg]of[[w,1],[-w,-1]]){const a=v(x0+nx*o,y0-.1,z0+nz*o,nx*sg,0,nz*sg,q,s,0),b=v(x1+nx*o,y1-.1,z1+nz*o,nx*sg,0,nz*sg,q,s+L,0),d=v(x1+nx*o,y1+LIFT+.012,z1+nz*o,nx*sg,.3,nz*sg,q,s+L,0),e=v(x0+nx*o,y0+LIFT+.012,z0+nz*o,nx*sg,.3,nz*sg,q,s,0);sg<0?ix.push(a,b,d,a,d,e):ix.push(a,d,b,a,e,d)}
+        {const a=v(x0+nx*w,y0+LIFT+.012,z0+nz*w,0,1,0,q,s,0),b=v(x1+nx*w,y1+LIFT+.012,z1+nz*w,0,1,0,q,s+L,0),d=v(x1-nx*w,y1+LIFT+.012,z1-nz*w,0,1,0,q,s+L,0),e=v(x0-nx*w,y0+LIFT+.012,z0-nz*w,0,1,0,q,s,0);ix.push(a,b,d,a,d,e)}
+        // ploughed snow heaped over the kerb, with gaps
+        const mx=(x0+x1)/2,mz=(z0+z1)/2;let tp=1;for(const r of t.cr)tp=Math.min(tp,(Math.hypot(r[0]-mx,r[1]-mz)-5.4)/3);tp=Math.min(tp,(W.strip(mx,mz)-3.4)/2);if(tp<=0)continue;const sd=this.lift(mx+nx*.7,mz+nz*.7)>this.lift(mx-nx*.7,mz-nz*.7)?1:-1;const M=Math.max(1,Math.round(L/.95));let prev=null;const tot=ln.s;
+        /* a rounded heap: height over the street at S along the kerb and u across it (-1 street side, 1 pavement side) */
+        const am=S=>A(S)*Math.min(tp,S/2.5,(tot-S)/2.5),hf=(S,u)=>am(S)*Math.max(0,1-u*u)*(.86+.20*Math.sin(S*2.3+u*1.9)*Math.sin(S*1.1-u*1.3)+.10*Math.sin(S*4.9+u*4.)),UU=[-1,-.62,-.12,.42,1],DC=[.0,.35,.8,1,.9];
+        for(let m=0;m<=M;m++){const f=m/M,S=s+L*f,a=am(S);if(a<.03){prev=null;continue}const hw=.30+a*1.15+.07*Math.sin(S*1.7),row=UU.map((u,r)=>{const oo=(u*hw+.10)*sd,x=x0+(x1-x0)*f+nx*oo,z=z0+(z1-z0)*f+nz*oo,yb=lerp(y0,y1,f)+(u*hw+.10>0?LIFT:0),H=hf(S,u),e=.12,ga=(hf(S+e,u)-hf(S-e,u))/(2*e),gu=(hf(S,Math.min(1,u+e))-hf(S,Math.max(-1,u-e)))/((Math.min(1,u+e)-Math.max(-1,u-e))*hw)*sd,nX=-ux*ga-nx*gu,nZ=-uz*ga-nz*gu,l=Math.hypot(nX,1,nZ),V=v(x,yb+H-(Math.abs(u)===1?.02:0),z,nX/l,1/l,nZ/l,DC[r],S,1+(1-u*u));return V});
+          if(prev)for(let r=0;r<4;r++)sd>0?ix.push(prev[r],prev[r+1],row[r+1],prev[r],row[r+1],row[r]):ix.push(prev[r],row[r+1],prev[r+1],prev[r],row[r],row[r+1]);prev=row}}
+      yield;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));g.setAttribute('aK',new THREE.Float32BufferAttribute(k,2));g.setIndex(ix);const m=new THREE.Mesh(g,this.kMat);m.receiveShadow=true;out.push(m);group.add(m);yield}
+    if(t.dec.length){const p=[],n=[],d=[],e=[],ix=[];let dn=0;for(const[ty,x,z,a,b,r,D,R]of t.dec){if(++dn%8===0)yield;if(W.deck(x,z)!==null)continue;const c=Math.cos(r),s=Math.sin(r),N=4,o=p.length/3,sd=hash(x,z)*6.28;for(let q=0;q<=N;q++)for(let w=0;w<=N;w++){const u=(-1+2*w/N)*a,v=(-1+2*q/N)*b,X=x+u*c-v*s,Z=z+u*s+v*c;p.push(X,W.h(X,Z)+.012,Z);n.push(...nrm(X,Z));d.push(u,v,ty,sd);ty?e.push(a,b,c,s):e.push(R,D,c,s)}
+        for(let q=0;q<N;q++)for(let w=0;w<N;w++){const k=o+q*(N+1)+w;ix.push(k,k+N+1,k+1,k+1,k+N+1,k+N+2)}}
+      const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));g.setAttribute('aD',new THREE.Float32BufferAttribute(d,4));g.setAttribute('aE',new THREE.Float32BufferAttribute(e,4));g.setIndex(ix);const m=new THREE.Mesh(g,this.dMat);m.receiveShadow=true;m.renderOrder=1;out.push(m);group.add(m)}}
+  drop(a){if(a?.job)a.job.dead=true;if(a)for(const m of a){m.parent?.remove(m);m.geometry.dispose()}}
+}

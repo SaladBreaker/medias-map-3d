@@ -1,0 +1,116 @@
+import * as THREE from 'three';
+import {GB,col,lerp,rng} from './util.js';
+import {Room} from './rooms.js';
+import {tex,quads,figure,ROBE} from './church.js';
+/* The Franciscan church. The outline is measured. The inside follows Liviu Chirila's photograph "Perspective" (Commons, CC BY-SA 2.0, looked at only):
+   a wide vault on heavy pilasters, the painted scene over the arch, a net vault behind it, the white and blue high altar, two brown side altars,
+   the pulpit with its red canopy on the left, the dark cross on the right, pale benches and a red carpet over boards.
+   The sizes, the windows and the organ loft over the door are estimated. Local frame: z 0 is the street door, z D the wall behind the altar;
+   whoever looks at the altar has +x on the left. */
+const PI=Math.PI,H2=Math.hypot;
+const C={wall:col('#ad9a80'),pil:col('#a08a62'),trim:col('#c4b59b'),vault:col('#a08c72'),stucco:col('#bba98b'),net:col('#8f8d8c'),rib:col('#c2bfba'),floor:col('#8d7a5a'),oak:col('#8a5a2c'),dark:col('#5a351c'),black:col('#2a1a12'),marble:col('#5e2d18'),marble2:col('#7d4524'),grey:col('#6f7a80'),blue:col('#4a6c92'),white:col('#dcd8cc'),gold:col('#c2923a'),green:col('#2f5a44'),red:col('#7a1420'),cloth:col('#e4e0d6'),stone:col('#a89c86'),glass:col('#9fb0b2'),lamp:col('#ffd39a'),skin:col('#c9a07c'),iron:col('#2a2a28')};
+/* people round a teacher in white, under trees */
+const scene=()=>tex(1200,440,(x,w,h)=>{x.clearRect(0,0,w,h);x.beginPath();x.moveTo(0,h);x.quadraticCurveTo(60,h*.06,w/2,0);x.quadraticCurveTo(w-60,h*.06,w,h);x.closePath();x.save();x.clip();const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'#75888a');g.addColorStop(.5,'#7f8458');g.addColorStop(1,'#574c2a');x.fillStyle=g;x.fillRect(0,0,w,h);const r=rng(17);
+  for(let i=0;i<240;i++){x.fillStyle=['#5f6b3a','#75803f','#4a5632','#8a8a4c'][i%4]+'99';x.beginPath();const a=r()*w,b=r()*h*.42*(.4+Math.abs(a-w/2)/w*1.4);x.ellipse(a,b+20,8+r()*20,6+r()*12,r()*3,0,7);x.fill()}
+  for(const t of[150,330,890,1040]){x.strokeStyle='#4f3d26';x.lineWidth=13;x.beginPath();x.moveTo(t,h);x.quadraticCurveTo(t+r()*30-15,h*.5,t+r()*50-25,40);x.stroke()}
+  for(let row=0;row<2;row++)for(let i=0;i<13;i++){const X=60+i*90+row*40+r()*20;if(Math.abs(X-w/2)<78)continue;figure(x,X,h-54+row*48-r()*14,190+row*26,ROBE[(i*3+row*2)%ROBE.length],{r,lean:(X<w/2?.07:-.07)*r(),beard:r()<.5,hair:['#4a3020','#6b4a2c','#8a8078'][i%3]})}
+  figure(x,w/2,h-34,262,['#cfc8b8','#efeade','#9c9484'],{r,halo:1,beard:1,hair:'#5a3a22'});x.restore();x.strokeStyle='#d8c9a2';x.lineWidth=12;x.stroke()});
+/* two dim altar pictures side by side */
+const saints=()=>tex(512,512,(x,w,h)=>{const r=rng(31);for(const k of[0,1]){x.save();x.beginPath();x.rect(k*256,0,256,h);x.clip();const g=x.createRadialGradient(k*256+128,200,30,k*256+128,260,330);g.addColorStop(0,'#7a5c34');g.addColorStop(1,'#1c130d');x.fillStyle=g;x.fillRect(k*256,0,256,h);figure(x,k*256+128,h-46,k?350:320,k?ROBE[6]:ROBE[1],{r,halo:1,beard:k});for(let i=0;i<4;i++)figure(x,k*256+30+i*66,h-6,120,ROBE[(i*2+k)%7],{r,arms:0});x.fillStyle='rgba(20,12,6,.34)';x.fillRect(k*256,0,256,h);x.restore()}});
+export function franciscana(rooms,B){const o=B.find(q=>q.k==='franciscan');if(!o)return;const W=rooms.W,a=o.r[7],e=o.r[8],l=H2(a[0]-e[0],a[1]-e[1]),nx=(e[1]-a[1])/l,nz=-(e[0]-a[0])/l,mx=(a[0]+e[0])/2,mz=(a[1]+e[1])/2;
+  const X=6.3,D=40,NL=23.6,SY=7.7,RY=4.0,X2=3.0,SY2=5.9,RY2=2.9,AW=2.6,YA=5.6;
+  const R=new Room({id:'franciscana',n:'Biserica franciscană',tip:'E vorbește cu părintele, privește altarele și amvonul sau te scoate afară, la ușă.',tipT:'Butonul de acțiune vorbește cu părintele, privește altarele și amvonul sau te scoate afară.',ox:mx-nx*.6,oz:mz-nz*.6,oy:o.b+.05,ry:Math.atan2(-nx,-nz),w:X*2,d:D,h:SY+RY,dx:0,amb:[.17,.155,.135],fall:[6,.42],cam:3.4});
+  R.dw=R.Wd(0,-4.4);rooms.list.push(R);
+  /* the steps of the porch: one stops in front of them, where the door opens */
+  {const q=[[-2.5,-.5],[-2.5,-3.1],[2.5,-3.1],[2.5,-.5]].map(p=>R.Wd(...p));for(let i=0;i<3;i++)W.col.addSeg(q[i][0],q[i][1],q[i+1][0],q[i+1][1],0,1)}
+  const NB=3,Z0=3.4,BL=(NL-Z0)/NB,zb=i=>Z0+i*BL,ell=(x,q,s,r)=>s+r*Math.sqrt(Math.max(0,1-(x/q)**2)),vy=x=>ell(x,X,SY,RY),vy2=x=>ell(x,X2,SY2,RY2);
+  R.lights=[[X-1.2,6,zb(0)+BL/2,[.86,.92,1],1,16],[-X+1.2,6,zb(1)+BL/2,[.86,.92,1],1,17],[X-1.2,6,zb(2)+BL/2,[.86,.92,1],1,15],[0,6.2,NL+9,[.86,.93,1],1,17],[0,6.2,8,[1,.78,.5],0,7],[0,6.4,NL-5,[1,.78,.5],0,7],[0,5.6,D-6,[1,.80,.55],0,4.5],[0,2.6,1.8,[1,.76,.46],0,2.5]];
+  /* seats: two blocks with an aisle */
+  const PZ=[];for(let z=Z0+1.6;z<NL-4.6;z+=1.08)PZ.push(z);const px0=1.05,px1=X-1.35;
+  for(const s of[-1,1])for(const z of PZ)R.solid.push([Math.min(s*px0,s*px1),z-.34,Math.max(s*px0,s*px1),z+.24,1.05]);
+  for(const s of[-1,1]){R.solid.push([s<0?-X:X2,NL,s<0?-X2:X,D,9]);R.solid.push([s<0?-X:AW+.35,NL-1.75,s<0?-AW-.35:X,NL,2.4])}
+  R.solid.push([-X2,D-3.6,X2,D,2]);for(let i=0;i<=NB;i++)for(const s of[-1,1])R.solid.push([s<0?-X:X-.85,zb(i)-.65,s<0?-X+.85:X,zb(i)+.65,9]);
+  R.posts.push([X-1.9,NL-3.9,.62],[-X+1.45,NL-3.3,.3]);for(const s of[-1,1])R.posts.push([s*2.9,2.9,.2]);
+  R.build=()=>{const b=new GB(),S=s=>{b.slot=s;return b};
+    const arch=(w,sp,N=10)=>{const p=[];for(let i=0;i<=N;i++){const t=i/N*PI;p.push([w/2*Math.cos(t),sp+w/2*Math.sin(t)])}return p};
+    /* a stretch of wall that looks to +z, with a round-headed window */
+    const wall=(L,y1,w,sill,sp,d,cl)=>{S(14);if(!w){b.poly([[-L/2,0,0],[L/2,0,0],[L/2,y1,0],[-L/2,y1,0]],cl);return}const h=w/2,A=arch(w,sp);b.poly([[-L/2,0,0],[-h,0,0],[-h,y1,0],[-L/2,y1,0]],cl);b.poly([[h,0,0],[L/2,0,0],[L/2,y1,0],[h,y1,0]],cl);b.poly([[-h,0,0],[h,0,0],[h,sill,0],[-h,sill,0]],cl);
+      for(let i=0;i<10;i++){const p=A[i],q=A[i+1];b.poly([[q[0],q[1],0],[p[0],p[1],0],[p[0],y1,0],[q[0],y1,0]],cl);b.poly([[p[0],p[1],0],[q[0],q[1],0],[q[0],q[1],-d],[p[0],p[1],-d]],C.trim)}b.poly([[-h,sill,0],[-h,sill,-d],[-h,sp,-d],[-h,sp,0]],C.trim);b.poly([[h,sill,-d],[h,sill,0],[h,sp,0],[h,sp,-d]],C.trim);b.poly([[h,sill,0],[h,sill,-d],[-h,sill,-d],[-h,sill,0]],C.stone);
+      S(15);b.poly([[-h,sill,-d+.02],[h,sill,-d+.02],...A.map(p=>[p[0],p[1],-d+.02])],C.glass);S(4);b.box(0,sill,-d+.05,.05,sp-sill+w*.48,.05,C.iron);for(let y=sill+.6;y<=sp;y+=.6)b.box(0,y,-d+.05,w,.04,.04,C.iron)};
+    /* the inside of a barrel, elliptical, from z0 to z1 */
+    const barrel=(q,s,r,z0,z1,c,n=28)=>{S(14);for(let i=0;i<n;i++){const f=t=>{const x=-q*Math.cos(t),y=s+r*Math.sin(t),u=Math.cos(t)/q,w=-Math.sin(t)/r,m=H2(u,w);return[x,y,u/m,w/m]},p=f(PI*i/n),k=f(PI*(i+1)/n),v=[b.v(p[0],p[1],z0,p[2],p[3],0,c),b.v(p[0],p[1],z1,p[2],p[3],0,c),b.v(k[0],k[1],z1,k[2],k[3],0,c),b.v(k[0],k[1],z0,k[2],k[3],0,c)];b.i.push(v[0],v[2],v[1],v[0],v[3],v[2])}};
+    /* a flat ring between two ellipses, seen from the door (dir 1) or from the altar (-1) */
+    const ringf=(q0,r0,q1,r1,s,z,dir,c,n=28)=>{S(14);for(let i=0;i<n;i++){const t=PI*i/n,u=PI*(i+1)/n,p=(q,r,t)=>[-q*Math.cos(t),s+r*Math.sin(t),z],P=[p(q0,r0,t),p(q1,r1,t),p(q1,r1,u),p(q0,r0,u)];b.poly(dir>0?P:P.reverse(),c)}};
+    S(10);b.poly([[-X,0,NL],[X,0,NL],[X,0,0],[-X,0,0]],C.floor);S(12);b.poly([[-X2,.0,D],[X2,.0,D],[X2,.0,NL],[-X2,.0,NL]],C.stone);S(6);b.box(0,.0,(NL+1.6)/2+.4,1.5,.018,NL+1.4,C.red);
+    /* walls and vault of the nave */
+    for(const s of[-1,1]){b.at(s*X,0,Z0/2,-s*PI/2);wall(Z0,SY,0,0,0,0,C.wall);b.pop();for(let i=0;i<NB;i++){b.at(s*X,0,zb(i)+BL/2,-s*PI/2);wall(BL,SY,1.5,3.6,5.9,.55,C.wall);b.pop()}}
+    barrel(X,SY,RY,0,NL,C.vault);
+    /* bands across, on pilasters with two rows of mouldings */
+    for(let i=0;i<=NB;i++){const z=zb(i),q=X-.55,r=RY-.42,h=.5,e=i===NB?NL:z+h;barrel(q,SY,r,z-h,e,C.trim);ringf(q,r,X,RY,SY,z-h,1,C.stucco);if(i<NB)ringf(q,r,X,RY,SY,z+h,-1,C.stucco);S(9);S(14);for(const k of[-h-.02,h+.02]){if(i===NB&&k>0)continue;for(let j=0;j<20;j++){const f=t=>[-(q+.1)*Math.cos(t),SY+(r+.08)*Math.sin(t),z+k];b.tube(f(PI*j/20),f(PI*(j+1)/20),.06,.06,5,C.white)}}
+      for(const s of[-1,1]){S(14);b.box(s*(X-.3),0,z,.6,SY,1.05,C.pil);b.box(s*(X-.36),0,z,.86,.95,1.28,C.trim);b.box(s*(X-.34),.95,z,.76,.1,1.18,C.white);for(const[y,d,g]of[[5.7,.74,.12],[5.82,.82,.1],[6.3,.78,.12],[6.95,.82,.14],[7.09,1.0,.16],[7.25,1.16,.2],[7.45,1.26,.12]])b.box(s*(X-d/2),y,z,d,g,1.02+d*.35,C.trim)}}
+    /* cornice along the walls, stucco on the vault over each window: two curved ribs that meet, a round medallion and leaves */
+    for(const s of[-1,1]){S(14);b.box(s*(X-.12),SY-.4,NL/2,.24,.14,NL,C.trim);b.box(s*(X-.18),SY-.26,NL/2,.36,.12,NL,C.white);for(let i=0;i<NB;i++){const z=zb(i)+BL/2,P=(t,k)=>[s*(X-.03)*Math.cos(t),SY+(RY-.03)*Math.sin(t),z+k];for(const e of[-1,1]){let p=null;for(let j=0;j<=10;j++){const u=j/10,q=P(.02+u*.92,e*(BL/2-.75)*Math.sqrt(1-u*u*.999));if(p)b.tube(p,q,.05,.05,5,C.stucco);p=q}}
+        const m=P(.62,0),A=Math.atan2(X*Math.sin(.62),RY*Math.cos(.62));b.at(m[0],m[1],m[2],0,0,s*(A-PI*.0));b.pop();for(let k=0;k<20;k++){const t=k/20*2*PI,u=(k+1)/20*2*PI,g=t=>P(.55+Math.cos(t)*.1,Math.sin(t)*.62);b.tube(g(t),g(u),.045,.045,5,C.white)}for(let k=0;k<9;k++){const u=(k-4)/4,q=P(.98+.05*(1-u*u),u*1.0);b.ball(q[0],q[1],q[2],.13,.05,.17,C.stucco,7,5)}}}
+    /* wall behind the door */
+    {const n=28;S(14);for(let i=0;i<n;i++){const x0=-X+2*X*i/n,x1=-X+2*X*(i+1)/n;b.poly([[x0,0,0],[x1,0,0],[x1,vy(x1),0],[x0,vy(x0),0]],C.wall)}}
+    /* the wall with the arch */
+    {const n=36,Y=YA,lo=x=>Math.abs(x)<AW?Y+Math.sqrt(AW*AW-x*x)*1.0:0;b.at(0,0,NL,PI);S(14);const xs=[-X];for(let i=1;i<9;i++)xs.push(-X+(X-AW)*i/9);for(let i=0;i<=18;i++)xs.push(-AW*Math.cos(PI*i/18));for(let i=1;i<=9;i++)xs.push(AW+(X-AW)*i/9);for(let i=0;i<xs.length-1;i++){const p=xs[i],q=xs[i+1],mid=(p+q)/2,a=Math.abs(mid)<AW?lo(p*.99999)||Y:0,c=Math.abs(mid)<AW?lo(q*.99999)||Y:0;b.poly([[p,a,0],[q,c,0],[q,Math.max(c+.01,vy(q)),0],[p,Math.max(a+.01,vy(p)),0]],C.wall)}
+      for(const[r,d,c]of[[AW+.32,.14,C.trim],[AW+.12,.2,C.white]]){let p=null;for(let i=0;i<=24;i++){const t=PI*i/24,q=[r*Math.cos(t),Y+r*Math.sin(t),.03];if(p)b.tube(p,q,d/2,d/2,6,c);p=q}for(const s of[-1,1])b.box(s*r,0,.03,d,Y,d,c)}
+      /* stucco at both ends of the painting */
+      for(const s of[-1,1])for(let k=0;k<7;k++)b.ball(s*(3.95-k*.09),7.75+k*.17,.05,.2-k*.018,.13,.05,C.stucco,8,5);b.pop();
+      /* the thickness of the arch */
+      barrel(AW,Y,AW,NL-.01,NL+.7,C.trim,18);S(14);for(const s of[-1,1]){b.at(s*AW,0,NL+.35,-s*PI/2);wall(.72,Y,0,0,0,0,C.trim);b.pop()}
+      b.at(0,0,NL+.7);S(14);for(const s of[-1,1])b.poly(s>0?[[AW,0,0],[X2,0,0],[X2,SY2,0],[AW,SY2,0]]:[[-X2,0,0],[-AW,0,0],[-AW,SY2,0],[-X2,SY2,0]],C.wall);b.pop()}
+    /* choir: tall windows on one side, a net of ribs on a grey vault */
+    const CB=3,cl=(D-NL-.7)/CB;for(const s of[-1,1])for(let i=0;i<CB;i++){b.at(s*X2,0,NL+.7+cl*(i+.5),-s*PI/2);if(s<0||i===2)wall(cl,SY2,.95,2.3,4.5,.6,C.wall);else wall(cl,SY2,0,0,0,0,C.wall);b.pop()}
+    barrel(X2,SY2,RY2,NL+.7,D,C.net,22);S(12);S(14);{const L=D-NL-.7,F=(t,z)=>[-(X2-.03)*Math.cos(t),SY2+(RY2-.03)*Math.sin(t),z];for(let k=-3;k<8;k++)for(const e of[1,-1]){let p=null;for(let j=0;j<=12;j++){const t=PI*j/12,z=NL+.7+(k+ (e>0?j/12:1-j/12)*3)*L/7;const q=z<NL+.7||z>D?null:F(t,z);if(p&&q)b.tube(p,q,.055,.055,5,C.rib);p=q}}}
+    {const n=20;b.at(0,0,D,PI);S(14);for(let i=0;i<n;i++){const x0=-X2+2*X2*i/n,x1=-X2+2*X2*(i+1)/n;b.poly([[x0,0,0],[x1,0,0],[x1,vy2(x1),0],[x0,vy2(x0),0]],C.wall)}b.pop()}
+    /* small helpers for the altars */
+    const colm=(x,y,z,h,r,c,tw)=>{b.at(x,y,z);S(13);b.lathe([[r*1.5,0],[r*1.5,.07],[r*1.15,.12],[r*1.05,.2]],12,C.gold);S(4);S(2.4);S(6);b.lathe([[r,.2],[r*1.04,h*.4],[r*.86,h-.3]],14,c);if(tw){S(13);let p=null;for(let i=0;i<=26;i++){const t=i*.72,q=[Math.sin(t)*r*1.02,.25+i/26*(h-.6),Math.cos(t)*r*1.02];if(p)b.tube(p,q,.018,.018,4,C.gold);p=q}}S(13);b.lathe([[r*.86,h-.3],[r*1.1,h-.24],[r*1.0,h-.16],[r*1.7,h-.02],[r*1.7,h]],12,C.gold);b.pop()};
+    const statue=(x,y,z,h,c,arms=0)=>{b.at(x,y,z,0,0,0,h/1.75);S(6);b.lathe([[.24,0],[.22,.3],[.17,.85],[.2,1.2],[.17,1.4],[.06,1.48]],10,c);b.ball(0,1.6,.0,.09,.115,.1,C.skin,10,8);for(const s of[-1,1]){b.tube([s*.18,1.36,0],[s*(arms?.42:.2),arms?1.5:1.05,.16],.06,.045,6,c);b.ball(s*(arms?.45:.17),arms?1.53:1.02,.19,.05,.05,.05,C.skin,6,5)}S(13);b.lathe([[.17,1.69],[.18,1.7],[.17,1.71]],14,C.gold);b.pop()};
+    const rays=(x,y,z,r,n,d=.03)=>{S(13);for(let i=0;i<n;i++){const t=i/n*2*PI,m=r*(i%2?.72:1);b.tube([x+Math.sin(t)*r*.2,y+Math.cos(t)*r*.2,z],[x+Math.sin(t)*m,y+Math.cos(t)*m,z],d,.008,4,C.gold)}b.ball(x,y,z+.02,r*.24,r*.24,.05,C.white,12,8)};
+    const scroll=(x,y,z,s,r,c=C.gold)=>{S(13);let p=null;for(let i=0;i<=14;i++){const t=i/14*4.4,k=r*(1-i/20),q=[x+s*Math.sin(t)*k,y+Math.cos(t)*k,z];if(p)b.tube(p,q,.05*(1-i/22),.045*(1-i/22),6,c);p=q}};
+    const candle=(x,y,z,h=.55)=>{b.at(x,y,z);S(13);b.lathe([[.09,0],[.085,.03],[.03,.07],[.022,h*.55],[.05,h*.6]],8,C.gold);S(6);b.lathe([[.022,h*.6],[.02,h]],6,C.cloth);S(7);b.ball(0,h+.03,0,.012,.03,.012,C.lamp,6,5);b.pop()};
+    const flowers=(x,y,z,c)=>{b.at(x,y,z);S(13);b.lathe([[.07,0],[.1,.12],[.08,.24]],8,C.gold);S(6);for(let i=0;i<12;i++){const t=i*2.4,r=.05+.012*i;b.ball(Math.sin(t)*r,.36+.09*Math.cos(i*1.7),Math.cos(t)*r,.05,.05,.05,i%3?c:C.green,6,5)}b.pop()};
+    /* ---- the high altar ---- */
+    b.at(0,0,D,PI);S(12);for(let i=0;i<3;i++)b.box(0,0,1.75,5.4-i*.6,.16*(i+1),3.5-i*.45,C.stone);S(6);b.box(0,.482,1.9,1.5,.012,2.5,C.red);
+    S(6);b.box(0,.48,2.05,2.5,.98,.95,C.white);S(6);b.box(0,1.46,2.05,2.8,.05,1.1,C.cloth);b.box(0,1.12,2.61,2.8,.36,.02,C.cloth);S(13);b.box(0,.7,2.54,.5,.42,.02,C.gold);
+    S(6);b.box(0,.48,.75,5.0,1.3,1.1,C.white);S(13);for(const y of[.55,1.68])b.box(0,y,1.32,4.9,.05,.04,C.gold);S(6);for(const x of[-2,-1.2,1.2,2])b.box(x,.72,1.31,.56,.8,.03,C.blue);
+    b.box(0,1.78,.8,1.1,1.05,.7,C.green);S(13);b.box(0,1.86,1.17,.62,.8,.03,C.gold);b.box(0,2.83,.8,1.3,.08,.85,C.gold);rays(0,2.28,1.21,.24,16,.012);for(const s of[-1,1]){scroll(s*.78,2.15,1.05,s,.26);for(const x of[1.0,1.35,1.7])candle(s*x,1.78,1.15,.75)}
+    S(6);b.box(0,1.78,.28,3.5,3.0,.3,C.grey);S(13);b.box(0,2.95,.46,1.25,1.72,.03,C.gold);S(6);b.box(0,3.0,.48,1.1,1.55,.03,C.blue);statue(0,3.05,.62,1.45,C.blue);for(const s of[-1,1]){colm(s*.85,1.78,.72,2.9,.12,C.blue,1);colm(s*1.32,1.78,.62,2.9,.13,C.grey);statue(s*2.05,1.95,.55,1.5,C.gold);S(6);b.box(s*2.05,1.78,.55,.7,.17,.6,C.white);S(13);let p=null;for(let i=0;i<=12;i++){const t=PI*i/12,q=[s*2.05+.45*Math.cos(t),3.35+.45*Math.sin(t),.45];if(p)b.tube(p,q,.05,.05,6,C.gold);p=q}for(const e of[-1,1])b.box(s*2.05+e*.45,1.95,.45,.09,1.4,.09,C.gold);scroll(s*2.3,4.1,.42,s,.32);scroll(s*1.75,4.1,.42,-s,.26)}
+    S(6);b.box(0,4.68,.5,3.3,.16,.8,C.white);b.box(0,4.84,.46,3.0,.12,.7,C.grey);b.box(0,4.96,.52,3.4,.1,.9,C.white);S(13);b.box(0,4.9,.92,3.0,.04,.03,C.gold);
+    S(6);b.box(0,5.06,.3,2.0,1.5,.3,C.white);b.box(0,5.16,.47,1.2,1.2,.03,C.blue);statue(-.25,5.1,.6,1.05,C.gold);statue(.3,5.1,.6,1.0,C.white);for(const s of[-1,1]){colm(s*.82,5.06,.55,1.45,.08,C.blue);scroll(s*1.35,5.45,.45,s,.36,C.white);statue(s*1.55,5.06,.55,.8,C.white,1)}S(6);b.box(0,6.5,.42,2.2,.14,.6,C.white);rays(0,7.05,.45,.75,28);b.pop();
+    /* the arch leaves room for a low rail of two steps, two chairs and a lectern */
+    S(12);b.box(0,0,NL+.3,5.6,.012,.9,C.stone);b.at(1.9,0,NL-1.2,PI);S(4);b.lathe([[.2,0],[.18,.04],[.03,.08],[.03,1.1]],10,C.iron);b.at(0,1.15,.05,0,-.45);S(1);b.box(0,0,0,.5,.03,.4,C.oak);S(6);b.box(0,-.62,.21,.5,.62,.01,C.cloth);b.pop();b.pop();
+    /* ---- the two side altars ---- */
+    for(const s of[-1,1]){const x=s*(AW+.5+(X-AW-.5)/2);b.at(x,0,NL,PI);S(6);b.box(0,0,.95,2.6,.16,1.8,C.stone);b.box(0,.16,.8,2.1,.95,1.0,C.marble);b.box(0,1.11,.82,2.3,.05,1.15,C.cloth);b.box(0,.78,1.41,2.3,.34,.015,C.cloth);b.box(0,1.12,.45,2.7,.5,.75,C.marble2);S(13);b.box(0,1.58,.84,2.7,.05,.04,C.gold);
+      S(6);b.box(0,1.62,.2,2.5,2.75,.36,C.marble);S(13);for(const e of[-1,1])b.box(e*.62,1.9,.42,.08,2.1,.08,C.gold);b.box(0,1.86,.42,1.3,.08,.08,C.gold);b.box(0,4.0,.42,1.3,.08,.08,C.gold);
+      for(const e of[-1,1]){colm(e*.86,1.62,.62,2.6,.12,C.grey,1);colm(e*1.2,1.62,.42,2.6,.12,C.marble2);scroll(e*1.36,2.3,.36,e,.3);scroll(e*1.4,5.0,.32,e,.3);candle(e*.7,1.62,.72,.5);flowers(e*.95,1.16,1.12,col(s>0?'#d8b43a':'#c8b8c4'))}
+      S(6);b.box(0,4.22,.45,2.9,.14,.8,C.marble2);b.box(0,4.36,.4,2.6,.14,.66,C.marble);b.box(0,4.5,.46,3.0,.1,.86,C.marble2);S(13);b.box(0,4.45,.88,2.8,.03,.03,C.gold);S(6);b.box(0,4.6,.24,1.5,1.15,.3,C.marble);S(13);for(const e of[-1,1]){b.box(e*.42,4.68,.41,.06,.9,.06,C.gold);colm(e*.62,4.6,.45,1.1,.07,C.grey)}S(6);b.box(0,5.75,.32,1.7,.12,.55,C.marble2);rays(0,6.05,.35,.34,18,.018);b.pop()}
+    /* ---- pulpit, on the left ---- */
+    {const x=X-1.9,z=NL-3.9;b.at(x,0,z,-PI/2-.0);S(6);b.lathe([[.3,0],[.28,.1],[.14,.18],[.12,1.0],[.2,1.15],[.5,1.45],[.82,1.62]],8,C.marble2,false);b.lathe([[.86,1.62],[.9,1.7],[.82,1.76],[.82,2.55],[.92,2.62],[.92,2.7]],8,C.marble,false);S(13);for(let i=0;i<8;i++){b.at(0,0,0,(i+.5)*PI/4);b.box(0,1.84,.765,.44,.6,.02,C.gold);S(6);b.box(0,1.88,.775,.36,.52,.02,C.marble2);S(6);b.box(0,2.46,.88,.72,.25,.015,C.cloth);S(13);b.pop()}S(6);b.lathe([[.95,2.70],[.95,2.74],[.6,2.74]],8,C.cloth,false);S(1);b.lathe([[.8,1.7],[.01,1.7]].reverse(),8,C.dark,false);
+      /* back board on the pilaster, canopy with tassels, a saint on top */
+      S(6);b.box(0,2.6,-1.0,1.2,1.9,.12,C.marble);for(const e of[-1,1])colm(e*.45,2.7,-.86,1.75,.07,C.grey);S(6);b.lathe([[.001,4.5],[1.05,4.45],[1.1,4.52],[1.1,4.66],[1.0,4.72]],8,C.marble2,false);b.lathe([[1.08,4.28],[1.09,4.5]],24,C.red);b.lathe([[1.07,4.5],[1.06,4.28]],24,C.red);S(13);for(let i=0;i<24;i++){const t=i/24*2*PI;b.ball(Math.sin(t)*1.09,4.25,Math.cos(t)*1.09,.03,.06,.03,C.gold,6,5)}for(let i=0;i<8;i++){const t=(i+.5)*PI/4;b.tube([Math.sin(t)*1.0,4.72,Math.cos(t)*1.0],[Math.sin(t)*.32,5.35,Math.cos(t)*.32],.05,.035,6,C.gold)}rays(0,4.95,.86,.24,14,.014);S(6);b.lathe([[.55,4.72],[.42,5.1],[.34,5.4],[.36,5.46],[.02,5.48]],10,C.white);statue(0,5.46,0,1.1,C.white);
+      S(6);b.box(0,2.4,-1.1,1.0,2.4,.2,C.marble);b.pop();
+      /* the stair up to it, against the wall */
+      for(let i=0;i<8;i++){S(1);b.box(x+1.0,.0,z+2.55-i*.25,.7,.2*(i+1),.26,C.oak)}S(1);b.tube([x+.62,1.0,z+2.6],[x+.62,2.6,z+.7],.035,.035,6,C.dark);for(let i=0;i<6;i++)b.box(x+.62,.2+i*.28,z+2.5-i*.34,.04,.9,.04,C.dark);R.solid.push([x+.58,z+.6,x+1.42,z+2.75,2])}
+    /* ---- the dark cross on the right ---- */
+    b.at(-X+1.45,0,NL-3.3,PI);S(1);b.box(0,0,0,.6,.22,.5,C.dark);b.box(0,.2,0,.2,3.4,.14,C.black);b.box(0,2.72,0,1.5,.2,.14,C.black);S(6);b.box(0,3.2,.08,.26,.14,.01,C.cloth);b.pop();
+    /* benches: a turned end with a scroll at the top */
+    for(const s of[-1,1]){const c=s*(px0+px1)/2,L=px1-px0;for(const z of PZ){S(1);b.box(c,.42,z,L-.1,.045,.42,C.oak);b.box(c,.44,z-.22,L-.1,.62,.045,C.oak);b.box(c,1.03,z-.28,L-.1,.035,.22,C.dark);b.box(c,.0,z-.2,L-.1,.42,.035,C.dark);b.box(c,.14,z-.52,L-.1,.035,.16,C.oak);for(const x of[s*px0,s*px1]){b.box(x,0,z-.04,.06,.62,.52,C.oak);b.box(x,.6,z-.16,.06,.34,.28,C.oak);b.at(x,.94,z-.2,0,0,PI/2);b.lathe([[.001,-.045],[.115,-.045],[.115,.045],[.001,.045]],14,C.oak);b.pop();b.box(x,0,z-.04,.09,.09,.6,C.dark)}}S(1);b.box(c,.0,(PZ[0]+PZ[PZ.length-1])/2-.1,L,.05,PZ[PZ.length-1]-PZ[0]+1,C.dark)}
+    /* gilt lamps on the pilasters */
+    for(let i=1;i<=NB;i++)for(const s of[-1,1]){if(i===NB)continue;b.at(s*(X-.9),2.7,zb(i),-s*PI/2);S(13);b.ball(0,.1,0,.1,.2,.05,C.gold,8,6);for(const e of[-1,1]){b.tube([0,.05,.03],[e*.2,-.05,.2],.018,.018,5,C.gold);b.tube([e*.2,-.05,.2],[e*.24,.14,.22],.018,.018,5,C.gold);S(7);b.ball(e*.24,.24,.22,.035,.075,.035,C.lamp,8,6);S(13)}b.pop()}
+    /* loft over the door with an organ */
+    S(1);b.box(0,3.6,1.55,X*2,.16,3.1,C.oak);b.box(0,3.3,3.05,X*2,.34,.16,C.dark);for(let i=0;i<13;i++){b.box(-X+.55+i*(X*2-1.1)/12,3.76,3.05,.9,.95,.07,i%2?C.marble2:C.oak);b.box(-X+i*(X*2)/12,3.7,3.08,.12,1.1,.14,C.dark)}b.box(0,4.74,3.05,X*2,.09,.24,C.dark);for(const s of[-1,1]){b.at(s*2.9,0,2.9);b.lathe([[.17,0],[.17,.4],[.12,.5],[.11,2.9],[.18,3.1],[.2,3.32]],12,C.oak);b.pop()}
+    b.at(0,3.76,.7);b.box(0,0,0,4.6,1.1,1.0,C.dark);b.box(0,1.1,.1,4.9,.1,1.1,C.marble2);for(const[x,w,h]of[[0,1.3,3.0],[-1.7,1.2,2.4],[1.7,1.2,2.4],[-.88,.44,1.8],[.88,.44,1.8]]){b.box(x,1.2,-.1,w,h,.6,C.dark);b.box(x,1.2+h,0,w+.16,.12,.9,C.marble2);const n=Math.round(w/.15);S(4);for(let i=0;i<n;i++){const X0=x-w/2+(i+.5)*w/n,H=h*(.92-.28*Math.abs((i+.5)/n*2-1));b.tube([X0,1.24,.24],[X0,1.2+H,.24],.055,.055,8,col('#b9bcc0'))}S(13);b.ball(x,1.32+h,.3,w*.3,.12,.06,C.gold,8,5);S(1)}b.pop();
+    /* the door from inside, stoup */
+    b.at(0,0,.02);S(1);{const A=arch(1.9,2.75,12);b.poly([[-.95,0,.03],[.95,0,.03],...A.map(p=>[p[0],p[1],.03])],C.dark);b.box(0,0,.06,.06,3.6,.05,C.black);for(let i=0;i<12;i++)b.tube([A[i][0],A[i][1],.06],[A[i+1][0],A[i+1][1],.06],.09,.09,6,C.trim);for(const s of[-1,1]){b.box(s*.95,0,.06,.18,2.75,.14,C.trim);for(let k=0;k<4;k++){b.at(s*.47,.42+k*.68,.07,0,0,PI/4);b.box(0,-.2,0,.4,.4,.03,C.oak);S(4);b.ball(0,0,.03,.03,.03,.02,C.iron,6,5);S(1);b.pop()}}}b.pop();
+    b.at(1.9,0,.45);S(12);b.lathe([[.22,0],[.2,.1],[.1,.2],[.1,.75],[.27,.95],[.29,1.05],[.2,1.04],[.02,.95]],14,C.stone);b.pop();R.posts.push([1.9,.45,.3]);
+    R.g.add(new THREE.Mesh(b.geo('aS'),rooms.mat));
+    /* pictures */
+    R.g.add(quads([{x:0,y:9.4,z:NL-.05,ry:PI,w:6.9,h:2.0}],scene(),{tr:1,dim:.72}));
+    const P=[];for(const s of[-1,1]){const x=s*(AW+.5+(X-AW-.5)/2),k=s>0?0:.5;P.push({x,y:2.93,z:NL-.40,ry:PI,w:1.18,h:2.1,a:[k,0,k+.5,1]},{x,y:5.12,z:NL-.41,ry:PI,w:.78,h:.86,a:[.5-k,.3,1-k,1]})}R.g.add(quads(P,saints(),{dim:.62}))};
+  const g={n:'Părintele',x:-1.9,z:NL-1.6,ry:-2.6,pose:0,seed:.61,u:.4,look:['#5a3d26','#4a3220','#5a3d26',[0,0,0,0]],say:['Pace și bine! Franciscanii au venit aici în 1444.','În 1556 orașul a trecut la Reformă și călugării au plecat. S-au întors în 1721.','Ușa de la intrare e din 1764. Anul e săpat chiar în lemn.','Biserica a fost gotică. Haina barocă a primit-o mai târziu.','Alături, în fosta mănăstire, e muzeul municipal.']};
+  R.folk=[g,{n:'O enoriașă',x:2.6,z:PZ[9],up:0,ry:0,pose:2,seed:.27,u:.55,look:['#4a4456','#2e2a30','#7a2f38',[0,0,1,0]],say:['Vin în fiecare seară, e liniște și miroase a ceară.','Amvonul e preferatul meu. Uitați-vă la ciucurii roșii.']},{n:'Un pelerin',x:-3.4,z:PZ[4],up:0,ry:0,pose:2,seed:.73,u:.5,look:['#3a4a3c','#2b2b2e','#5a4a34',[1,0,0,0]],say:['Am intrat să mă încălzesc și am rămas să mă uit la boltă.']}];
+  R.target=P=>{const[x,z]=R.L(P.x,P.z);let q=null,bd=9;const t=(a,c,r,o)=>{const d=H2(x-a,z-c);if(d<r&&d<bd){bd=d;q=o}};t(0,.4,1.6,{out:1,n:'Ieși din biserică'});for(const f of R.folk)t(f.x,f.z,1.9,{who:f,n:'Vorbește: '+f.n});t(0,D-4.4,2.1,{t:['Altarul mare','Alb și albastru, cu raze aurite deasupra. Bolta din față e gotică, cu rețea de nervuri.'],n:'Privește altarul mare'});for(const s of[-1,1])t(s*(AW+.5+(X-AW-.5)/2),NL-2.6,1.5,{t:['Altar lateral','Lemn pictat ca marmura brună, coloane răsucite și ornamente aurite.'],n:'Privește altarul lateral'});t(X-1.9,NL-5.2,1.7,{t:['Amvonul','Are coronament cu ciucuri roșii și un sfânt în vârf.'],n:'Privește amvonul'});return q};
+  R.use=t=>{const A=rooms.api;if(t.who){const q=t.who;q.i=((q.i??-1)+1)%q.say.length;q.talk=5;A.say(q.n,q.say[q.i])}else if(t.t)A.toast(t.t[0],t.t[1],5)}}

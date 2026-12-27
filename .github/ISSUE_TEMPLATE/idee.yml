@@ -1,0 +1,11 @@
+name: Idee sau loc lipsă
+description: O activitate, o clădire, o corectură față de orașul real
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idee
+    attributes: { label: Ideea }
+    validations: { required: true }
+  - type: textarea
+    id: sursa
+    attributes: { label: Surse, description: Linkuri către fotografii sau articole. Fără Google Maps și Street View. }

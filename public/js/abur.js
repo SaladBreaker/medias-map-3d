@@ -1,0 +1,18 @@
+import * as THREE from 'three';
+/* What a car throws up in winter: a fan of powder snow behind the wheels and warm breath from the exhaust. One cloud of soft points for all cars. */
+const VS='attribute vec4 aD;uniform float k;varying float a;varying float w;void main(){a=aD.y;w=aD.z;vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=min(aD.x*k/max(.6,-p.z),220.);if(aD.y<=.003)gl_Position=vec4(2.,2.,2.,1.);}';
+const FS='uniform vec3 c;varying float a;varying float w;void main(){vec2 q=gl_PointCoord*2.-1.;float d=dot(q,q);if(d>1.)discard;float s=1.-d;gl_FragColor=vec4(c*mix(.92,1.12,w),a*s*s);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}';
+export class Abur{
+  constructor(scene,W,px,tint,n=360){this.W=W;this.n=n;const g=this.g=new THREE.BufferGeometry();this.p=new Float32Array(n*3);this.d=new Float32Array(n*4);this.v=new Float32Array(n*3);this.l=new Float32Array(n*4);
+    for(const[k,a,z]of[['position',this.p,3],['aD',this.d,4]]){const t=new THREE.BufferAttribute(a,z);t.setUsage(THREE.DynamicDrawUsage);g.setAttribute(k,t)}
+    this.m=new THREE.Points(g,new THREE.ShaderMaterial({uniforms:{c:tint,k:px},vertexShader:VS,fragmentShader:FS,transparent:true,depthWrite:false}));this.m.frustumCulled=false;this.m.visible=false;scene.add(this.m);this.b=new Float32Array(n);this.i=0;this.e=0}
+  /* place, speed, life in seconds, first and last size, strength, fall */
+  add(x,y,z,vx,vy,vz,t,s0,s1,a,f,g=-1e9){const i=this.i=(this.i+1)%this.n,p=this.p,v=this.v,l=this.l;p[i*3]=x;p[i*3+1]=y;p[i*3+2]=z;v[i*3]=vx;v[i*3+1]=vy;v[i*3+2]=vz;l[i*4]=l[i*4+1]=t;l[i*4+2]=a;l[i*4+3]=f;this.d[i*4]=s0;this.d[i*4+3]=s1;this.d[i*4+2]=Math.random();this.b[i]=g}
+  exhaust(c,L,W,q){const S=Math.sin(c.ry),K=Math.cos(c.ry),u=-L/2-.05,w=-W*.3,R=Math.random,y=c.y??this.W.ground(c.x,c.z);this.add(c.x+S*u+K*w,y+.32,c.z+K*u-S*w,-S*(.7+R()*.4)+(R()-.5)*.2,.12+R()*.16,-K*(.7+R()*.4)+(R()-.5)*.2,1.1+R()*.9,.14,.85+R()*.4,q,-.10)}
+  spray(c,T,vf,q,dt){const S=Math.sin(c.ry),K=Math.cos(c.ry),R=Math.random,sg=vf<0?-1:1,y=c.y;for(const w of[-1,1]){if(R()>q)continue;const u=-sg*(T.wb/2+T.r*.7),o=w*(T.W/2-.15),b=.16+R()*.3,e=-R()*dt;/* spread along the way driven in this frame, so the cloud has no steps */this.add(c.x+S*u+K*o+c.vx*e+(R()-.5)*.2,y+.1+R()*.15,c.z+K*u-S*o+c.vz*e+(R()-.5)*.2,c.vx*b+K*(w*(.3+R()*.8)),.7+R()*(.5+Math.abs(vf)*.07),c.vz*b-S*(w*(.3+R()*.8)),.35+R()*.6,.22,.5+R()*.8,.07+.11*q,3.0,y)}}
+  step(dt,P,traffic,types,cam){const c=P.car;if(!P.room){this.e+=dt;const tick=this.e>.085;if(tick)this.e=0;
+      if(c&&!c.up&&!c.dead){const v=Math.abs(c.vf||0),T=c.T;c.y=P.y;if(tick&&v<9&&!P.heli)this.exhaust(c,T.L,T.W,.17+.10*(1-v/9));if(v>4){const q=.25+Math.min(.75,(v-4)/16)*(c.clean?.62:1)+Math.min(.6,(c.slip||0)*.9);this.sp=(this.sp||0)+dt*(70+v*9);while(this.sp>1){this.sp--;this.spray(c,T,c.vf,Math.min(1,q),dt)}}}
+      if(tick)for(const o of traffic){if(o.v>5||Math.abs(o.x-cam.x)>42||Math.abs(o.z-cam.z)>42||o.t==='bus')continue;if(Math.random()<.55){const T=types[o.t];this.exhaust(o,T.L,T.W,.2)}}}
+    let n=0;const{p,v,l,d}=this;for(let i=0;i<this.n;i++){if(l[i*4]<=0)continue;l[i*4]-=dt;const u=Math.max(0,l[i*4]/l[i*4+1]),f=l[i*4+3];if(u<=0){d[i*4+1]=0;n++;continue}n++;const s=1-1.6*dt;v[i*3]*=s;v[i*3+2]*=s;v[i*3+1]=f>0?v[i*3+1]-f*dt:v[i*3+1]*s-f*dt;p[i*3]+=v[i*3]*dt;p[i*3+1]+=v[i*3+1]*dt;p[i*3+2]+=v[i*3+2]*dt;d[i*4]+=(d[i*4+3]-d[i*4])*Math.min(1,dt*2.4);/* the soft disc stays above the road, or its lower edge would be cut */p[i*3+1]=Math.max(p[i*3+1],this.b[i]+d[i*4]*.42);d[i*4+1]=l[i*4+2]*Math.min(1,u*1.4)*Math.min(1,(1-u)*7)}
+    this.m.visible=n>0&&!P.room;if(!n)return;this.g.attributes.position.needsUpdate=this.g.attributes.aD.needsUpdate=true}
+}
